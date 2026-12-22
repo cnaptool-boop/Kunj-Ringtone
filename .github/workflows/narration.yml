@@ -37,7 +37,12 @@ jobs:
               'राधे, राधे।'
           ]
           for i,line in enumerate(lines):
-              pcm,sr=tts.create(line,voice='hf_alpha',speed=0.82,lang='hi')
+              # Retain the short vowels in asato, tamaso and gamaya.
+              if i==2:
+                  phones='əsətoː maː sədɡəməjə. təməsoː maː dʒjoːtɪrɡəməjə.'
+                  pcm,sr=tts.create(phones,voice='hf_alpha',speed=0.79,lang='hi',is_phonemes=True)
+              else:
+                  pcm,sr=tts.create(line,voice='hf_alpha',speed=0.82,lang='hi')
               pcm=np.array(pcm,dtype='float64').flatten()
               assert .5<len(pcm)/sr<22 and np.isfinite(pcm).all() and np.max(abs(pcm))>.025
               pcm=pcm*(.83/np.max(abs(pcm)))
@@ -73,5 +78,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add readings/{0,1,2,3,4,5}.wav readings/README.md
-          git diff --cached --quiet || git commit -m 'Add six embedded-ready Hindi readings for Sacred Texts'
+          git diff --cached --quiet || git commit -m 'Preserve Sanskrit vowels in the Upanishad reading'
           git push origin HEAD:main

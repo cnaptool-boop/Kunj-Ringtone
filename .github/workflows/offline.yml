@@ -1,0 +1,102 @@
+name: Offline HTML and playback checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app.html', 'readings/*.wav', '.github/workflows/offline.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pack six WAVs into the portable file
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import array, base64, math, wave
+          html=Path('app.html').read_text()
+          samples=set()
+          for i in range(6):
+              filename=f'readings/{i}.wav'
+              assert html.count(filename)==1
+              data=Path(filename).read_bytes()
+              assert data not in samples
+              samples.add(data)
+              with wave.open(filename) as f:
+                  assert f.getnchannels()==1 and f.getsampwidth()==2
+                  pcm=array.array('h',f.readframes(f.getnframes()))
+                  rms=math.sqrt(sum(x*x for x in pcm)/len(pcm))/32768
+                  duration=len(pcm)/f.getframerate()
+                  print('Reading',i+1,'seconds',round(duration,3),'RMS',round(rms,4))
+                  assert duration>.5 and rms>.008
+              html=html.replace(filename,'data:audio/wav;base64,'+base64.b64encode(data).decode('ascii'))
+          assert 'speechSynthesis' not in html and html.count('data:audio/wav;base64,')==6
+          Path('index.html').write_text(html)
+          PY
+      - name: Click every Listen button in offline Chrome with speech synthesis unavailable
+        run: |
+          python3 -m pip install -q playwright
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(channel='chrome', headless=True)
+              ctx=browser.new_context(offline=True,viewport={'width':390,'height':850})
+              page=ctx.new_page()
+              page.set_default_timeout(5500)
+              errors=[]
+              page.on('pageerror',lambda err: (print('Page error:',str(err)),errors.append(str(err))))
+              page.add_init_script("Object.defineProperty(window,'speechSynthesis',{value:undefined})")
+              page.goto(Path('index.html').resolve().as_uri())
+              def hit(action):
+                  page.locator('[data-act="'+action+'"]').first.click()
+              def check(i):
+                  page.wait_for_function(f'current==={i} && player && !player.paused && !player.muted && player.volume>0 && player.currentTime>.1 && player.duration>.5 && !player.error')
+                  print('Playing',i,page.evaluate('[player.currentTime,player.duration]'),flush=True)
+              hit('play:0');check(0); hit('stop')
+              hit('tab:3');hit('lib:2')
+              assert page.locator('.verse').count()==6
+              for i in range(20,26):
+                  hit('play:'+str(i));check(i)
+                  assert page.locator('.verse.active').count()==1
+                  page.evaluate('window.lastSound=player')
+                  if i==20:
+                      hit('play:20'); assert page.evaluate('!player && lastSound.paused')
+                      hit('play:20');check(i);page.evaluate('window.lastSound=player')
+                  if i!=25:
+                      hit('play:'+str(i+1));check(i+1);assert page.evaluate('lastSound.paused')
+                      hit('stop')
+              hit('repeat');assert page.evaluate('player.loop');hit('repeat');page.wait_for_function('!player',timeout=12000)
+              hit('lang');assert page.get_by_role('button',name='Listen',exact=True).count()==6
+              hit('play:23');check(23);hit('stop');hit('tab:1');hit('bed:1');hit('preview');check(-1);hit('stop')
+              hit('tab:2');assert page.locator('#clock').count()==1
+              page.set_viewport_size({'width':1200,'height':900});hit('tab:3');hit('lib:2');hit('play:24');check(24);hit('stop')
+              assert not errors,errors
+              print('PASS: six offline readings, switching, replay, stop, loop, language, home, studio and daily')
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kunj-Ringtone-HTML
+          path: index.html
+  save:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kunj-Ringtone-HTML
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html
+          git diff --cached --quiet || git commit -m 'Ship single-file Kunj Ringtone with verified offline Listen buttons'
+          git push origin HEAD:main

@@ -2,7 +2,18 @@
 
 Open `index.html` for the complete portable web edition with six embedded Sacred Text readings. `app.html` is the editable source, referencing the six original WAV files. Hindi/English spiritual audio, studio, daily practice, Naam Jap, scripture catalog, and Global Companion (8 cities, 16 selected festivals for 2027). Selected offline passages are included; full scripture editions and complete Panchang are not claimed. Web cannot directly set system tones or guarantee closed-app alarms. Synthetic Hindi readings require pronunciation review. External links use internet.
 
-Web QA: `node qa/check.cjs`, then `python qa/browser.py` with Playwright and Chrome. See the Web verification workflow. Android native integration is in development.
+Web QA: `node qa/check.cjs`, then `python qa/browser.py` with Playwright and Chrome. See the Web verification workflow. Android v0.6-beta.1 is available as an installable debug-signed test APK; not a Play Store production build.
+
+## Live website and verified Android beta
+
+- [Live Kunj Ringtone website](https://cnaptool-boop.github.io/Kunj-Ringtone/)
+- [Android APK ZIP artifact (GitHub sign-in required)](https://github.com/cnaptool-boop/Kunj-Ringtone/actions/runs/51933117924/artifacts/17906516203)
+- [Release notes and limitations](docs/releases/v0.6-beta.1.md)
+- [Passed browser QA](https://github.com/cnaptool-boop/Kunj-Ringtone/actions/runs/51933753435)
+- [Passed Android build QA](https://github.com/cnaptool-boop/Kunj-Ringtone/actions/runs/51933117924)
+- [Passed Android 15 emulator QA](https://github.com/cnaptool-boop/Kunj-Ringtone/actions/runs/51933455205)
+
+Extract the APK from the artifact ZIP. Verify SHA-256 `388964aceacf087303c7f5b90cf4b7a33fb98aff505f6cef4acd62fa03bd6ce0`. Physical-device checks, production signing and content/legal reviews remain launch gates. Public release upload has not yet been completed.
 
 ## Previous development notes
 

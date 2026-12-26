@@ -59,6 +59,33 @@ try:
     tap("Profile")
     node_with("Profile & settings",contains=True)
     print("PASS Android install, cold launch, offline WebView, language, NRI, Sacred Texts loop player, name Jap and settings",flush=True)
+    # Exercise the real native reset UI on this disposable debug emulator only.
+    try:
+        tap("Open audio tools")
+    except AssertionError:
+        adb("shell","input","swipe","450","1500","450","500","450")
+        tap("Open audio tools")
+    node_with("Kunj Ringtone",seconds=45)
+    # Native tools default to Hindi; switch to English before profile navigation.
+    tap("EN")
+    tap("Profile")
+    node_with("Privacy & data",seconds=30)
+    adb("shell","run-as","io.kunj.ringtone","mkdir","-p","files","cache")
+    adb("shell","run-as","io.kunj.ringtone","touch","files/reset-fixture","cache/reset-fixture")
+    tap("Reset all app data")
+    node_with("Erase all private app data?")
+    tap("Cancel")
+    adb("shell","run-as","io.kunj.ringtone","test","-f","files/reset-fixture")
+    tap("Reset all app data")
+    tap("Erase private data")
+    time.sleep(5)
+    for fixture in ("files/reset-fixture","cache/reset-fixture"):
+        p=subprocess.run(["adb","shell","run-as","io.kunj.ringtone","test","-e",fixture],capture_output=True,timeout=30)
+        assert p.returncode==1, ("Fixture was not cleared",fixture,p.returncode,p.stderr.decode())
+    print(adb("shell","am","start","-W","-n","io.kunj.ringtone/.PortalActivity"),flush=True)
+    node_with("Kunj Ringtone",seconds=60)
+    node_with("EN",seconds=30)
+    print("PASS native reset cancellation, app-private files/cache deletion, fresh portal language after reset",flush=True)
 finally:
     with open(out/"screen.png","wb") as f:
         subprocess.run(["adb","exec-out","screencap","-p"],stdout=f,timeout=30)

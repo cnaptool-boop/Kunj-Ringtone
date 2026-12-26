@@ -1,6 +1,7 @@
 package io.kunj.ringtone
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -51,6 +52,7 @@ class MainActivity:ComponentActivity(){
     private val activityScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var importJob:Job?=null
     private val importWav=registerForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
+        if(uri!=null&&uri.scheme!="content"){status="Unsupported file source";return@registerForActivityResult}
         if(uri!=null){importJob?.cancel();importJob=activityScope.launch { try {val b=withContext(Dispatchers.IO){
                 contentResolver.openInputStream(uri)?.use{input->val out=java.io.ByteArrayOutputStream();val block=ByteArray(65536);var n:Int;while(input.read(block).also{n=it}!=-1){require(out.size()+n<=30*1024*1024);out.write(block,0,n)};out.toByteArray()} ?: error("Cannot open")
             };withContext(Dispatchers.Default){Pcm.readWav(b)};imported=b;generated=null;status="WAV loaded / फ़ाइल तैयार"}catch(e:CancellationException){throw e}catch(_:Exception){status="Unsupported WAV or file too large"}}}
@@ -95,8 +97,17 @@ class MainActivity:ComponentActivity(){
             status=if(result.isSuccess)"System tone updated" else "Tone assignment failed. Export WAV instead."
         }
     }
+    // The OS clears both the WebView and native private data atomically.
+    // Do not manually delete external exports or system sounds.
+    private fun clearPrivateData(){
+        runCatching {
+            getSystemService(ActivityManager::class.java).clearApplicationUserData()
+        }.onFailure { status="Android could not reset app storage. Use Settings > Apps > Kunj Ringtone > Storage." }
+            .onSuccess { accepted -> if(!accepted)status="Android declined the reset. Use system app storage settings." }
+    }
     @Composable private fun Kunj(tracks:List<Track>,mantras:List<Mantra>){
         var page by remember {mutableIntStateOf(0)}
+        var confirmClear by remember {mutableStateOf(false)}
         var hi by remember{mutableStateOf(pref.getBoolean("hi",true))}
         var theme by remember{mutableIntStateOf(pref.getInt("theme",0).coerceIn(0,5))}
         val shades=listOf(Color(0xFF145647),Color(0xFF8E411D),Color(0xFFB6D6FF),Color(0xFF813E61),Color(0xFF765220),Color(0xFF37483D))
@@ -111,6 +122,13 @@ class MainActivity:ComponentActivity(){
         val c=controller
         LaunchedEffect(c){while(isActive){if(c!=null){playing=c.isPlaying;name=c.currentMediaItem?.mediaMetadata?.title?.toString()?:"";pos=c.currentPosition.coerceAtLeast(0);dur=c.duration.coerceAtLeast(0);if(timer>0&&SystemClock.elapsedRealtime()>=timer){c.pause();timer=0}};delay(250)}}
         MaterialTheme(colorScheme=colors){
+            if(confirmClear)AlertDialog(
+                onDismissRequest={confirmClear=false},
+                title={Text(l("ऐप का निजी डेटा मिटाएँ?","Erase all private app data?"))},
+                text={Text(l("दोनों ऐप भागों का जप इतिहास, मिक्स, सेटिंग्स, निजी फ़ाइलें और रिमाइंडर मिटेंगे। ऐप बंद होगा और फिर अनुमति माँग सकता है। डाउनलोड, साझा की गई फ़ाइलें, सिस्टम रिंगटोन और Clock अलार्म अलग हैं।","This resets both app areas: Jap history, mixes, settings, private files and app reminders. The app closes and permissions may need to be granted again. Downloads, shared copies, system sounds and Clock alarms are separate."))},
+                confirmButton={TextButton(onClick={confirmClear=false;clearPrivateData()}){Text(l("सभी निजी डेटा मिटाएँ","Erase private data"))}},
+                dismissButton={TextButton(onClick={confirmClear=false}){Text(l("रद्द","Cancel"))}})
+
             Scaffold(containerColor=colors.background,bottomBar={
                 Column {
                     if(name.isNotBlank())Surface(tonalElevation=3.dp){Column(Modifier.fillMaxWidth().padding(10.dp)){
@@ -143,6 +161,7 @@ class MainActivity:ComponentActivity(){
                         2->item{Jap(mantras,tracks,hi)}
                         3->item{Studio(tracks,hi)}
                         4->{
+                            item{Section(l("निजता और डेटा","Privacy & data")){Text(l("पोर्टल और फ़ोन ऑडियो टूल दोनों का निजी डेटा रीसेट करें। बाहर सेव की गई फ़ाइलें नहीं मिटेंगी।","Reset private data for both the portal and Phone audio tools. Files saved outside the app are not removed."));OutlinedButton(onClick={confirmClear=true}){Text(l("सभी ऐप डेटा रीसेट","Reset all app data"))}}}
                             item{Section(l("थीम","Theme")){listOf("Vrindavan","Saffron","Shiva Midnight","Radha Lotus","Temple Gold","Ivory").forEachIndexed{i,n->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=theme==i,onClick={theme=i;pref.edit().putInt("theme",i).apply()});Text(n)}}}}
                             item{Section("FAQ & Privacy"){Text(l("निजी जप और WAV फ़ाइलें डिवाइस पर रहती हैं। इंटरनेट केवल बाहरी लिंक के लिए है।","Jap history and audio stay on this device. External links open other apps."));Text(l("इस alpha में केवल PCM WAV इम्पोर्ट है। ऑडियो और अलार्म की वास्तविक डिवाइस टेस्टिंग बाकी है।","Alpha: PCM WAV import only; physical audio and alarm tests pending."));Text("Synthetic readings need pronunciation review. Third-party content is linked, not copied.");OutlinedButton(onClick={open("https://github.com/cnaptool-boop/Kunj-Ringtone")}){Text("Support & source")}}}
                         }

@@ -3,7 +3,14 @@ const source=fs.readFileSync(process.argv[2]||'index.html','utf8');
 let app=source;
 const replace=(old,next)=>{assert(app.includes(old),'Missing hook: '+old.slice(0,80));app=app.replace(old,()=>next)};
 replace("function dl(data,name){let href=", "function dl(data,name){if(native){const f=new FileReader();f.onload=()=>{window.KunjDevice.exportFile(String(f.result).split(',')[1]||'',name,data.type||'application/octet-stream')};f.onerror=()=>toast(L('फ़ाइल नहीं पढ़ी गई।','Could not read file.'));f.readAsDataURL(data);return}let href=");
-replace("if(native&&mode!=='share'){let s='';","if(native){let s='';");
+// Native export must never call the privileged system-tone operation.
+replace("if(native&&mode!=='share'){let s='';","if(native){if(mode==='export'){dl(blob,file);return}if(!['ring','alarm','share'].includes(mode)){toast(L('अमान्य ऑडियो क्रिया।','Unsupported audio action.'));return}let s='';");
+replace("let [h,m]=clock.split(':').map(Number);","let [h,m]=mode==='alarm'?clock.split(':').map(Number):[0,0];");
+// Explicit native-only ringtone routes: retain the web's download behavior.
+replace("btn('export:'+sel,L('रिंगटोन','Ringtone'),'glass','download')","btn('ring:'+sel,L('रिंगटोन सेट करें','Set ringtone'),'glass','download')");
+replace("btn('export:'+i,L('रिंगटोन डाउनलोड','Download ringtone'),'primary full','download')","btn('ring:'+i,L('रिंगटोन सेट करें','Set ringtone'),'primary full','download')+btn('export:'+i,L('WAV डाउनलोड','Export WAV'),'outline full','download')");
+replace("btn('export:-1',L('रिंगटोन सेव करें','Export ringtone'),'soft','download')","btn('export:-1',L('WAV एक्सपोर्ट','Export WAV'),'soft','download')+btn('ring:-1',L('रिंगटोन सेट करें','Set ringtone'),'outline','download')");
+replace("case 'share':case 'export':await send(i,a);","case 'ring':case 'share':case 'export':await send(i,a);");
 replace("let result=window.KunjDevice.writeTone(btoa(s),file,mode==='alarm'?1:0,h,m);toast(result==='clock'?'Confirm in Clock':result==='ring'?'Saved in Ringtones':'Could not save');return", "if(mode==='share'){window.KunjDevice.shareTone(btoa(s),file);return}let result=window.KunjDevice.writeTone(btoa(s),file,mode==='alarm'?1:0,h,m);if(result!=='pending')toast(L('ऑडियो सेव नहीं हो सका।','Could not save audio.'));return");
 replace("if(native||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)","if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)");
 replace("const gOldProfile=profilePage;profilePage=function(){return gHomeCard()+gOldProfile()};","const gOldProfile=profilePage;profilePage=function(){return gHomeCard()+(native?'<section class=\"card\"><h3>'+L('फ़ोन ऑडियो टूल','Phone audio tools')+'</h3><p>'+L('बैकग्राउंड प्लेबैक और सिस्टम ऑडियो का अलग नियंत्रण।','Open the dedicated background player and system audio controls. The native tools keep their own local listening and jap state.')+'</p><button class=\"primary\" data-act=\"nativetools\">'+L('ऑडियो टूल खोलें','Open audio tools')+'</button></section>':'')+gOldProfile()};");

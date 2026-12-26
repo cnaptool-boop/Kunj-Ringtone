@@ -1,0 +1,7 @@
+# KR-001 — Isolated P0 fix (26 December 2026)
+
+Baseline main and backup/v0.6-beta.1-audit remain at 98950ef02901514abd3bc30e08ac96846a6e53d9. No production release or architecture migration.
+
+Audit reproduced the packaged WebView send() routing regular WAV export to writeTone(mode=0). Home/details also used export as the ringtone action, so simply changing export would have removed the native tone capability. This change introduces a distinct explicit ring action in the generated Android portal only; studio and details expose separate Export WAV and Set ringtone, and Home keeps ringtone. Clock and share stay distinct. Unknown privileged modes fail closed. Source web index/app and existing readings unchanged.
+
+Local verification: baseline node qa/check.cjs and qa/audio-check.cjs PASS. Generated android/prepare-web.cjs on exact baseline index; node qa/bridge-check.cjs PASS, verifying bridge call and byte payload for export/ring/alarm/share and rejection for unknown. This uses test doubles for FileReader and native bridge, not physical Android. Android branch CI now runs the regression and build; exact OS behavior still needs SAF and ringtone settings readback on real devices. No Play submission.

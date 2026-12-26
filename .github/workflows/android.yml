@@ -1,8 +1,8 @@
 name: Android build and verification
 on:
   push:
-    branches: [main]
-    paths: ['android/**', 'index.html', 'qa/audio-check.cjs', '.github/workflows/android.yml']
+    branches: [main, 'audit/**']
+    paths: ['android/**', 'index.html', 'qa/audio-check.cjs', 'qa/bridge-check.cjs', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,7 @@ jobs:
           node android/prepare-assets.cjs . index.html
           node android/prepare-web.cjs index.html
           node qa/audio-check.cjs
+          node qa/bridge-check.cjs
       - name: Build installable test APK and run unit tests
         run: gradle -p android :app:assembleDebug :app:testDebugUnitTest --stacktrace
       - name: Inspect APK

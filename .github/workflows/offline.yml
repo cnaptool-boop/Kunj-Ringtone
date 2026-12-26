@@ -33,6 +33,7 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright==1.51.0
       - run: python qa/browser.py
+      - run: python qa/studio.py
       - uses: actions/upload-artifact@v4
         with:
           name: Kunj-Ringtone-HTML

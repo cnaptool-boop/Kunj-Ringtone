@@ -26,7 +26,7 @@ def test():
             hit('stop')
         hit('lang');hit('play:23');playing(23);hit('stop')
         hit('tab:1');hit('bed:1');hit('preview');playing(-1);hit('stop')
-        hit('tab:2')
+        hit('tab:0');hit('tab:2')
         hit('tab:3');hit('lib:4')
         assert page.locator('main').inner_text().strip()
         hit('tab:0');hit('tab:11')

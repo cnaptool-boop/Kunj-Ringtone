@@ -1,0 +1,37 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),crypto=require('crypto');
+process.chdir(__dirname);
+const html=fs.readFileSync('../index.html','utf8');
+const mash=s=>s.match(/data:audio\/wav;base64,[A-Za-z0-9+/=]+/g).map(x=>crypto.createHash('sha256').update(x).digest('hex'));
+assert.deepEqual(mash(html),["715feeb61f74d515169c89a4084990331aab253ec4b8891f963e4fb5ea7ff49e","877b2e04b936e0b62f8270b41a651e22e5eac779273336c29584a69b232c4c9b","77b36a72081a765bbd9cc4146a2a477c54c5e0bc3e374647f7e6dd9a6741ecc0","df514a2e4587e126d201108bd26b95d25a93c14b4f7667f610ce502d6279134e","b460265717b31538edbcacced4f917d3f5b0e93b69740843a9d6494e1e228f85","236804bc08574a66166a4cd449eff52d7c995bea026402a182da584e08feda0a"]);
+const code=html.split('<script>')[1].split('</script>')[0],marker="$('app').addEventListener",endMarker='render();try{let req=indexedDB.open';
+const pos=code.indexOf(marker),end=code.lastIndexOf(endMarker);assert(pos>0&&end>pos);
+const db=new Map(),nodes=new Map(),handlers={},files=[],messages=[];
+function node(id){if(!nodes.has(id))nodes.set(id,{value:'',open:false,innerHTML:'',scrollIntoView(){},addEventListener(k,fn){handlers[k]=fn}});return nodes.get(id)}
+const ctx={window:{},document:{getElementById:node,addEventListener(k,fn){handlers[k]=fn}},localStorage:{getItem(k){return db.get(k)??null},setItem(k,v){db.set(k,v)}},setInterval:()=>0,setTimeout:()=>0,clearTimeout:()=>{},atob,console,assert,scrollTo(){},TextEncoder,Blob,URL,AbortSignal,handlers,files,messages,node};
+let harness=String.raw`
+render=()=>{};toast=t=>messages.push(t);dl=(blob,name)=>files.push({blob,name});
+`;
+let tests=String.raw`
+;(async()=>{
+const click=async(act)=>handlers.click({target:{closest:()=>({dataset:{act}})}}),change=async(id,value)=>handlers.change({target:{id,value}});
+assert.equal(globalCities.length,8);assert.equal(globalFestivals.length,16);assert(globalCities.every(c=>c[5].length===16&&gValidZone(c[3])));assert.equal(globalCities.reduce((sum,c)=>sum+c[5].flatMap(d=>d.split('/')).length,0),129);
+assert.deepEqual(Array.from(gDates(0,12)),['2027-10-29']);assert.deepEqual(Array.from(gDates(3,12)),['2027-10-28']);assert.deepEqual(Array.from(gDates(2,8)),['2027-08-24','2027-08-25']);
+assert.equal(gLocalInstants('2027-03-14','02:30','America/New_York').length,0);let fold=gLocalInstants('2027-11-07','01:30','America/New_York');assert.equal(fold.length,2);assert.equal(fold[1]-fold[0],3600000);
+assert.equal(gLocalInstants('2027-03-28','01:30','Europe/London').length,0);assert.equal(gLocalInstants('2027-10-31','01:30','Europe/London').length,2);assert.equal(gLocalInstants('2027-10-03','02:30','Australia/Sydney').length,0);assert.equal(gLocalInstants('2027-04-04','02:30','Australia/Sydney').length,2);
+let india=gLocalInstants('2027-01-01','06:30','Asia/Kolkata')[0];assert.equal(new Date(india).toISOString(),'2027-01-01T01:00:00.000Z');assert.equal(gDateKey(india,'America/Los_Angeles'),'2026-12-31');let nepal=gLocalInstants('2027-01-01','06:30','Asia/Kathmandu')[0];assert.equal(new Date(nepal).toISOString(),'2027-01-01T00:45:00.000Z');
+assert.equal(gLocalInstants('2027-02-30','12:00','Asia/Kolkata').length,0);assert.equal(gLocalInstants('2000-01-01','24:00','UTC').length,0);assert.equal(gLocalInstants('2027-01-01','12:00','invalid/z').length,0);assert.equal(gNextDay('2027-12-31'),'2028-01-01');
+for(let lang of [true,false]){hi=lang;for(let i=0;i<6;i++){gTab=i;let page=globalPage();assert(page.length>900);assert(page.includes('gtab:5'))}for(let i=0;i<globalLessons.length;i++){gLesson=i;assert(gLessonPage().includes('ganswer:2'))}assert(home().includes('tab:11'));assert(profilePage().includes('tab:11'));assert(calPage().includes('gopen:0'));assert(library().includes('lib:4'))}
+tab=11;await change('glocal','2');await change('gfamily','0');assert.equal(gLocal,2);assert.equal(gFamily,0);assert.equal(get('global.local',-1),2);assert(gCompare(12));await click('gevent:8');await change('gvariant','1');await click('gics');let ics=await files.at(-1).blob.text();assert(ics.includes('DTSTART;VALUE=DATE:20270825'));assert(ics.includes('DTEND;VALUE=DATE:20270826'));assert(ics.includes('ISKCON'));await click('gyear');let year=await files.at(-1).blob.text();assert.equal((year.match(/BEGIN:VEVENT/g)||[]).length,17);assert(gDatePage().includes('Smarta'));
+await click('gschool');assert((await files.at(-1).blob.text()).includes('San Francisco'));await click('gwork');assert((await files.at(-1).blob.text()).includes('workplace policy'));
+await change('gfrom','America/New_York');await change('gto','Asia/Kolkata');await change('gplandate','2027-11-07');await change('gplantime','01:30');assert.equal(gPlanResult().pick,null);await change('gfold','1');let picked=gPlanResult().pick;assert.equal(new Date(picked).toISOString(),'2027-11-07T06:30:00.000Z');await click('gcall');assert((await files.at(-1).blob.text()).includes('DTSTART:20271107T063000Z'));await click('gcalltext');assert((await files.at(-1).blob.text()).includes('Asia/Kolkata'));for(let line of (await files.at(-2).blob.text()).split('\r\n'))assert(new TextEncoder().encode(line).length<=75);
+await click('gmin:2');await click('gmode:1');gStart(100000);assert.equal(gRemain(130000),90);assert(gPause(130000));assert.equal(gRemain(150000),90);assert(gPause(150000));assert.equal(gRemain(175000),65);assert(gComplete(175000));assert.equal(gLog.at(-1).elapsedSeconds,55);assert.equal(get('global.sessions',[]).length,1);await click('gstart');assert(gSession);await click('gcancel');assert.equal(gSession,null);
+for(let i=0;i<globalLessons.length;i++){await click('glesson:'+i);await click('ganswer:'+((globalLessons[i][4]+1)%3));assert(!gLearn[i]);await click('ganswer:'+globalLessons[i][4]);assert(gLearn[i])}assert.equal(Object.keys(get('global.learn',{})).length,8);await click('gtab:5');assert.equal(gTab,5);handlers.input({target:{id:'gfq',value:'temple'}});assert(node('gfqlist').innerHTML.includes('temple'));assert(globalFaqRows.length===12);
+assert.equal(gSafeLink('javascript:alert(1)'),null);assert.equal(gSafeLink('http://example.com'),null);assert.equal(gSafeLink('https://user:pw@example.com'),null);node('gtempleName').value='My public centre';node('gtempleUrl').value='https://example.org/temple';await click('gaddlink');assert.equal(gFavourite.length,1);assert.equal(get('global.templeLinks',[])[0].name,'My public centre');await click('gremovelink:0');assert.equal(gFavourite.length,0);
+assert.equal(scriptures.length,91);assert.equal(scriptureReadings.length,31);assert.equal(gitaChapters.reduce((a,b)=>a+b[2],0),701);scBook=0;scPickChapter(2);scPickVerse(47);assert.equal(scKey(),'gita:2.47');assert(scGita().includes('scverse'));
+jp='radha';assert(japCount(1));jp='shiv';assert.equal(stateFor().count,0);assert(japCount(1));jp='radha';assert.equal(stateFor().count,1);
+for(let i of [...builtin,...sacred]){await prepare(i);assert(pcm(i).some(v=>Math.abs(v)>.005));pick(i);edit.bed=(i+1)%4;edit.repeat=true;assert(mix().length>=15*R)}
+console.log('PASS: 8 cities, 16 festivals, 129 date variants; timezone gaps/folds US/UK/Australia, India/Nepal offsets, midnight rollover; all 6 screens bilingual; actual click/change/input handlers; ICS, drafts, quiet timer, 8 learning quizzes, 12 FAQs, links, existing scriptures/audio/jap regression.')
+})().catch(e=>{console.error(e);throw e})`;
+vm.runInNewContext(code.slice(0,pos)+harness+code.slice(pos,end)+tests,ctx);
+
+

@@ -1,3 +1,11 @@
+# Kunj Ringtone v0.6
+
+Open `index.html` for the complete portable web edition with six embedded Sacred Text readings. `app.html` is the editable source, referencing the six original WAV files. Hindi/English spiritual audio, studio, daily practice, Naam Jap, scripture catalog, and Global Companion (8 cities, 16 selected festivals for 2027). Selected offline passages are included; full scripture editions and complete Panchang are not claimed. Web cannot directly set system tones or guarantee closed-app alarms. Synthetic Hindi readings require pronunciation review. External links use internet.
+
+Web QA: `node qa/check.cjs`, then `python qa/browser.py` with Playwright and Chrome. See the Web verification workflow. Android native integration is in development.
+
+## Previous development notes
+
 # Kunj Ringtone
 
 [**Open the offline download**](https://github.com/cnaptool-boop/Kunj-Ringtone/blob/main/index.html) · [हिंदी पाठ](readings/) · [Playback tests](https://github.com/cnaptool-boop/Kunj-Ringtone/actions/workflows/offline.yml)

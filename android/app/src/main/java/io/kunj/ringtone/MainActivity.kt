@@ -178,7 +178,7 @@ class MainActivity:ComponentActivity(){
         Spacer(Modifier.height(12.dp))
         Section(l("नाम जप रिमाइंडर","Jap reminder")){Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){OutlinedTextField(hour,{hour=it.take(2)},Modifier.weight(1f),label={Text("Hour")},singleLine=true);OutlinedTextField(minute,{minute=it.take(2)},Modifier.weight(1f),label={Text("Minute")},singleLine=true)}
             Button(onClick={val h=hour.toIntOrNull();val n=minute.toIntOrNull();if(h!=null&&n!=null&&h in 0..23&&n in 0..59)setupReminder(m,h,n)else status="Invalid time"}){Text(l("रिमाइंडर सेव","Save reminder"))}
-            OutlinedButton(onClick={JapReminders.cancel(this);status="Reminder cancelled"}){Text(l("रद्द करें","Cancel reminder"))};Text(l("Android बैटरी नियमों के कारण समय आगे हो सकता है।","Reminders are inexact and may be delayed."))}
+            OutlinedButton(onClick={JapReminders.cancel(this@MainActivity);status="Reminder cancelled"}){Text(l("रद्द करें","Cancel reminder"))};Text(l("Android बैटरी नियमों के कारण समय आगे हो सकता है।","Reminders are inexact and may be delayed."))}
     }
     @Composable private fun Studio(tracks:List<Track>,hi:Boolean){
         fun l(h:String,e:String)=if(hi)h else e

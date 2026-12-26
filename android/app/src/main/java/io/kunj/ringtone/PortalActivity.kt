@@ -27,15 +27,17 @@ import java.io.File
 
 /** All privileged actions are exposed only to the bundled, local Kunj UI. */
 class PortalActivity: ComponentActivity() {
-    private val origin = "https://appassets.androidplatform.net"
-    private val entry = "$origin/assets/web/index.html"
+    private val entry = PortalPolicy.ENTRY
+    @Volatile private var chosenContent: Set<String> = emptySet()
     private lateinit var web: WebView
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var chooser: ValueCallback<Array<Uri>>? = null
     private var micRequest: PermissionRequest? = null
     private var pendingExport: ByteArray? = null
     private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        chooser?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode,r.data))
+        val uris=WebChromeClient.FileChooserParams.parseResult(r.resultCode,r.data)?.filter { it.scheme=="content" }?.take(1)?.toTypedArray()
+        chosenContent=uris?.map { it.toString() }?.toSet() ?: emptySet()
+        chooser?.onReceiveValue(uris?.takeIf { it.isNotEmpty() })
         chooser=null
     }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -57,7 +59,7 @@ class PortalActivity: ComponentActivity() {
         }
     }
     private fun message(s:String){Toast.makeText(this,s,Toast.LENGTH_LONG).show()}
-    private fun local(u:Uri):Boolean=u.scheme=="https"&&u.host=="appassets.androidplatform.net"&&u.path=="/assets/web/index.html"
+    private fun local(u:Uri):Boolean=PortalPolicy.local(u.toString())
     private fun external(u:Uri) {
         if(u.scheme=="https"&&!u.host.isNullOrBlank()&&u.userInfo==null)runCatching {
             startActivity(Intent(Intent.ACTION_VIEW,u))
@@ -82,27 +84,30 @@ class PortalActivity: ComponentActivity() {
         }
         web.webViewClient=object: WebViewClient(){
             override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse? {
-                if(request.url.host=="appassets.androidplatform.net") {
-                    if(local(request.url))return WebResourceResponse("text/html","UTF-8",assets.open("web/index.html"))
-                    return WebResourceResponse("text/plain","UTF-8",404,"Not found",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
-                }
-                return null
+                val raw=request.url.toString()
+                if(request.isForMainFrame && request.method=="GET" && local(request.url))
+                    return WebResourceResponse("text/html","UTF-8",assets.open("web/index.html"))
+                if(!request.isForMainFrame && request.method=="GET" &&
+                    (PortalPolicy.verse(raw) || request.url.scheme=="data" || request.url.scheme=="blob" ||
+                        (request.url.scheme=="content" && raw in chosenContent))) return null
+                return WebResourceResponse("text/plain","UTF-8",403,"Blocked",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
             }
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
-                if(local(request.url))return false
-                if(request.isForMainFrame)external(request.url)
+                if(request.isForMainFrame && request.method=="GET" && local(request.url))return false
+                if(request.isForMainFrame && request.hasGesture())external(request.url)
                 return true
             }
         }
         web.webChromeClient=object: WebChromeClient() {
             override fun onShowFileChooser(view:WebView,callback:ValueCallback<Array<Uri>>,params:FileChooserParams):Boolean {
+                if(view.url?.let(PortalPolicy::local)!=true){callback.onReceiveValue(null);return true}
                 chooser?.onReceiveValue(null);chooser=callback
                 runCatching{pickFile.launch(params.createIntent())}.onFailure{chooser?.onReceiveValue(null);chooser=null;message("No audio picker available")}
                 return true
             }
             override fun onPermissionRequest(request:PermissionRequest) {
                 runOnUiThread{
-                    if(request.origin.toString().trimEnd('/')!=origin||request.resources.any{it!=PermissionRequest.RESOURCE_AUDIO_CAPTURE}) {request.deny();return@runOnUiThread}
+                    if(!PortalPolicy.micOrigin(request.origin.toString())||request.resources.any{it!=PermissionRequest.RESOURCE_AUDIO_CAPTURE}) {request.deny();return@runOnUiThread}
                     if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                     else{micRequest?.deny();micRequest=request;micPermission.launch(Manifest.permission.RECORD_AUDIO)}
                 }
@@ -146,12 +151,13 @@ class PortalActivity: ComponentActivity() {
     private inner class Device {
         @JavascriptInterface fun openTools(){runOnUiThread{startActivity(Intent(this@PortalActivity,MainActivity::class.java))}}
         @JavascriptInterface fun exportFile(encoded:String,name:String,mime:String){
-            val format=type(mime)?:return
-            val bytes=runCatching{decode(encoded)}.getOrNull()?:return
+            val format=type(mime)?:run { runOnUiThread{message("Unsupported export format")};return }
+            val bytes=runCatching{decode(encoded).also{if(format.first=="audio/wav")Pcm.validateWav(it)}}.getOrNull()
+                ?:run { runOnUiThread{message("Invalid or oversized export")};return }
             runOnUiThread{saveDocument(bytes,cleanName(name,format.second),format.first)}
         }
         @JavascriptInterface fun shareTone(encoded:String,name:String){
-            val bytes=runCatching{decode(encoded).also{Pcm.readWav(it)}}.getOrNull()?:return
+            val bytes=runCatching{decode(encoded).also{Pcm.validateWav(it)}}.getOrNull()?:run { runOnUiThread{message("Invalid or oversized WAV")};return }
             runOnUiThread{scope.launch{
                 runCatching{
                     val file=withContext(Dispatchers.IO){val dir=File(cacheDir,"shared").apply{mkdirs()};File(dir,cleanName(name,"wav")).apply{writeBytes(bytes)}}
@@ -162,7 +168,7 @@ class PortalActivity: ComponentActivity() {
         }
         @JavascriptInterface fun writeTone(encoded:String,name:String,mode:Int,hour:Int,minute:Int):String {
             if(mode !in 0..1||hour !in 0..23||minute !in 0..59)return "error"
-            val bytes=runCatching{decode(encoded).also{Pcm.readWav(it)}}.getOrNull()?:return "error"
+            val bytes=runCatching{decode(encoded).also{Pcm.validateWav(it)}}.getOrNull()?:return "error"
             runOnUiThread{
                 if(Build.VERSION.SDK_INT<29){message("Save the WAV and choose it in your phone's sound settings");saveDocument(bytes,cleanName(name,"wav"),"audio/wav");return@runOnUiThread}
                 if(mode==0&&!Settings.System.canWrite(this@PortalActivity)){

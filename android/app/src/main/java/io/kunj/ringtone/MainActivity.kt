@@ -78,7 +78,7 @@ class MainActivity:ComponentActivity(){
     }
     override fun onDestroy(){activityScope.cancel();if(::connection.isInitialized)MediaController.releaseFuture(connection);super.onDestroy()}
     private fun play(t:Track,loop:Boolean=false){controller?.apply{setMediaItem(trackAsset(t));repeatMode=if(loop)Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF;prepare();play()}?:run{status="Player connecting. Try again."}}
-    private fun playAll(tracks:List<Track>,index:Int){controller?.apply{setMediaItems(tracks.map(::trackAsset),index,0L);prepare();play()}?:run{status="Player connecting"}}
+    private fun playAll(tracks:List<Track>,index:Int){controller?.apply{setMediaItems(tracks.map(::trackAsset),index,0L);repeatMode=Player.REPEAT_MODE_OFF;prepare();play()}?:run{status="Player connecting"}}
     private fun setupReminder(m:Mantra,h:Int,min:Int){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);return}
         JapReminders.schedule(this,m.id,h,min,m.text);status="Daily reminder saved. Android may delay it."
@@ -203,7 +203,7 @@ class MainActivity:ComponentActivity(){
                 Row(verticalAlignment=Alignment.CenterVertically){Checkbox(bed,{bed=it;generated=null});Text(l("बैकग्राउंड बांसुरी","Flute background"))}
                 Text(l("मुख्य आवाज़","Source volume"));Slider(voice,{voice=it;generated=null})
                 Text(l("संगीत","Background volume"));Slider(backing,{backing=it;generated=null},valueRange=0f..0.6f)
-                Button(enabled=!busy,onClick={busy=true;scope.launch{try{val bytes=withContext(Dispatchers.Default){val bg=if(bed)Pcm.readWav(assets.open("sounds/"+tracks[0].path).use{it.readBytes()})else null;Pcm.wav(Pcm.mix(pcm,a,z,bg,voice,backing))};generated=bytes;val file=withContext(Dispatchers.IO){java.io.File(cacheDir,"preview.wav").apply{writeBytes(bytes)}};controller?.apply{setMediaItem(MediaItem.fromUri(Uri.fromFile(file)));prepare();play()};status="Mix prepared"}catch(_:Exception){status="Mix failed"}finally{busy=false}}}){Text(if(busy)"Processing..."else l("मिक्स और सुनें","Mix & preview"))}
+                Button(enabled=!busy,onClick={busy=true;scope.launch{try{val bytes=withContext(Dispatchers.Default){val bg=if(bed)Pcm.readWav(assets.open("sounds/"+tracks[0].path).use{it.readBytes()})else null;Pcm.wav(Pcm.mix(pcm,a,z,bg,voice,backing))};generated=bytes;val file=withContext(Dispatchers.IO){java.io.File(cacheDir,"preview.wav").apply{writeBytes(bytes)}};controller?.apply{setMediaItem(MediaItem.fromUri(Uri.fromFile(file)));repeatMode=Player.REPEAT_MODE_OFF;prepare();play()};status="Mix prepared"}catch(_:Exception){status="Mix failed"}finally{busy=false}}}){Text(if(busy)"Processing..."else l("मिक्स और सुनें","Mix & preview"))}
                 if(generated!=null){OutlinedButton(onClick={exportWav.launch("Kunj-Ringtone.wav")}){Text(l("WAV डाउनलोड","Export WAV"))};if(Build.VERSION.SDK_INT>=29){OutlinedButton(onClick={generated?.let{writeTone(it,RingtoneManager.TYPE_RINGTONE)}}){Text(l("रिंगटोन सेट करें","Set ringtone"))};OutlinedButton(onClick={generated?.let{writeTone(it,RingtoneManager.TYPE_NOTIFICATION)}}){Text(l("नोटिफिकेशन टोन","Set notification sound"))}}}
             }
             Text(l("माइक्रोफ़ोन रिकॉर्डिंग और अन्य फ़ॉर्मैट अगले native चरण में।","Microphone recording and other formats remain in the browser edition for now."))

@@ -23,6 +23,8 @@ app=app.replaceAll(putReminders,"put('jap.reminders',reminders);if(native)window
 replace("case 'resetLocalOk':{stop();","case 'resetLocalOk':{stop();if(native)window.KunjDevice.syncReminders('[]');");
 replace("यह HTML ऐप खुला होने पर याद दिलाता है। फ़ोन बंद होने या ऐप बंद होने पर अलर्ट के लिए कैलेंडर फ़ाइल आयात करें और अपने कैलेंडर में सूचना चालू करें।","Android पर रिमाइंडर चालू करने पर फ़ोन की सूचना अनुमति माँगी जाएगी। Android अलर्ट में देरी कर सकता है। कैलेंडर एक्सपोर्ट भी उपलब्ध है।");
 replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;self&apos; data: blob:; script-src &apos;unsafe-inline&apos;; style-src &apos;unsafe-inline&apos;; connect-src &apos;self&apos; data: blob: https://vedicscriptures.github.io; media-src &apos;self&apos; data: blob:; img-src &apos;self&apos; data: blob:; frame-src &apos;none&apos;; object-src &apos;none&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;">');
+// Prevent scripture fetch redirects from widening the network allowlist.
+replace("credentials:'omit',referrerPolicy:'no-referrer'","credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'");
 const out=path.join(__dirname,'app/src/main/assets/web/index.html');
 fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,app);
 assert(app.includes("window.KunjDevice.exportFile")&&app.includes("syncReminders"));

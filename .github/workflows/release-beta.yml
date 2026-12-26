@@ -1,0 +1,42 @@
+name: Publish verified Android beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-beta.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kunj-Ringtone-v0.6-beta.1-APK
+          path: beta/
+          run-id: 51933117924
+          github-token: ${{ github.token }}
+      - name: Verify build, emulator and exact APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51933117924 --jq .conclusion)" = success
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51933455205 --jq .conclusion)" = success
+          cd beta
+          sha256sum -c Kunj-Ringtone-v0.6-beta.1.sha256
+          echo '388964aceacf087303c7f5b90cf4b7a33fb98aff505f6cef4acd62fa03bd6ce0  Kunj-Ringtone-v0.6-beta.1.apk' | sha256sum -c
+      - name: Create immutable beta release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.6-beta.1 >/dev/null 2>&1; then
+            echo 'Release already exists; leaving existing assets unchanged.'
+            exit 0
+          fi
+          gh release create v0.6-beta.1 --target 7046317b516f5520e06450f3f358984ba88138b0 --prerelease --title 'Kunj Ringtone v0.6 beta.1' --notes-file docs/releases/v0.6-beta.1.md beta/Kunj-Ringtone-v0.6-beta.1.apk beta/Kunj-Ringtone-v0.6-beta.1.sha256
+

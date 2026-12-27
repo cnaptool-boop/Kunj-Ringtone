@@ -57,6 +57,7 @@ with sync_playwright() as p:
     hit("ro:0");assert page.evaluate("reminders[0].on") is False
     hit("rdel:0");assert page.evaluate("reminders.length")==0
     hit("tab:6")
+    hit("tab:10")
     hit("resetLocal")
     hit("close")
     assert page.evaluate("saved.some(x=>x.name==='QA private mix')")

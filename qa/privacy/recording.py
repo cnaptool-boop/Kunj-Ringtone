@@ -36,8 +36,8 @@ try:
         page.wait_for_function("saved.some(x=>x.name==='Disposable recording')")
         item=str(page.evaluate("saved.find(x=>x.name==='Disposable recording').id"))
         hit("tab:3")
-        if page.locator('[data-act="del:'+item+'"]').count()==0:
-            page.evaluate("lib=1;render()")
+        hit("lib:1")
+        hit("detail:"+item)
         hit("del:"+item)
         hit("delete:"+item)
         page.wait_for_function("saved.length===0")

@@ -1,0 +1,21 @@
+name: Review disposable 16 KB emulator diagnostics
+on:
+  push:
+    branches: ['audit/p0-compat-security-2026-12-26']
+    paths: ['.github/workflows/review-page-log.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Android-15-16KB-smoke-results
+          path: diagnostics/
+          github-token: ${{ github.token }}
+          run-id: 52060539313
+      - name: Summarize app process and WebView crash diagnostics
+        run: |
+          grep -Ei 'AndroidRuntime|FATAL|io.kunj.ringtone|webview|SIGSEGV|SIGABRT|chromium|lowmemorykiller|lmkd' diagnostics/logcat.txt | cut -c 1-350 | tail -150

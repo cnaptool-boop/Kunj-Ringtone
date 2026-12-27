@@ -16,4 +16,9 @@ object PortalPolicy {
         https(it,"vedicscriptures.github.io") &&
         Regex("/bhagavad-gita/(?:[1-9]|1[0-8])/[1-9][0-9]{0,2}/").matches(it.rawPath.orEmpty())
     } ?: false
+    fun bridge(origin:String, main:Boolean, page:String?) =
+        main && micOrigin(origin) && page != null && local(page)
+    fun external(raw:String, main:Boolean, gesture:Boolean):Boolean =
+        main && gesture && parse(raw)?.let { it.scheme=="https" && !it.host.isNullOrBlank() &&
+            it.rawUserInfo==null && it.port in listOf(-1,443) && it.host!="appassets.androidplatform.net" } == true
 }

@@ -27,6 +27,19 @@ replace("यह HTML ऐप खुला होने पर याद दिल
 replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;self&apos; data: blob:; script-src &apos;unsafe-inline&apos;; style-src &apos;unsafe-inline&apos;; connect-src &apos;self&apos; data: blob: https://vedicscriptures.github.io; media-src &apos;self&apos; data: blob:; img-src &apos;self&apos; data: blob:; frame-src &apos;none&apos;; object-src &apos;none&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;">');
 // Prevent scripture fetch redirects from widening the network allowlist.
 replace("credentials:'omit',referrerPolicy:'no-referrer'","credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'");
+// Expose only the five supported methods to the top-level portal.
+replace('<script>',`<script>
+if(window===window.top && window.KunjPort){
+ const sendDevice=(...args)=>window.KunjPort.postMessage(JSON.stringify(args));
+ window.KunjDevice=Object.freeze({
+  openTools:()=>sendDevice('openTools'),
+  exportFile:(...args)=>sendDevice('exportFile',...args),
+  shareTone:(...args)=>sendDevice('shareTone',...args),
+  writeTone:(...args)=>{sendDevice('writeTone',...args);return 'pending'},
+  syncReminders:(json)=>sendDevice('syncReminders',json)
+ });
+}
+`);
 const out=path.join(__dirname,'app/src/main/assets/web/index.html');
 fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,app);
 assert(app.includes("window.KunjDevice.exportFile")&&app.includes("syncReminders"));

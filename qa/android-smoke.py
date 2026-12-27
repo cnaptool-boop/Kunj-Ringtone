@@ -17,11 +17,18 @@ def node_with(label, seconds=30, contains=False, clickable=False):
     while time.monotonic()<until:
         try:
             root=screen()
+            parents={child:p for p in root.iter() for child in p}
             visible=[n.attrib for n in root.iter("node") if n.get("text") or n.get("content-desc")]
             for n in root.iter("node"):
                 texts=[n.get("text",""),n.get("content-desc","")]
                 match=any(label.lower() in x.lower() if contains else label.lower()==x.lower() for x in texts)
-                if match and (not clickable or n.get("clickable")=="true" or "Button" in n.get("class","")):
+                if not match:
+                    continue
+                # Compose Text may carry the label inside a clickable button/tab.
+                if clickable:
+                    while n is not None and n.get("clickable")!="true":
+                        n=parents.get(n)
+                if n is not None and n.get("enabled")!="false":
                     rect=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
                     if len(rect)==4 and rect[2]>rect[0] and rect[3]>rect[1]:
                         return rect
@@ -72,16 +79,18 @@ try:
     node_with("Privacy & data",seconds=30)
     adb("shell","run-as","io.kunj.ringtone","mkdir","-p","files","cache")
     adb("shell","run-as","io.kunj.ringtone","touch","files/reset-fixture","cache/reset-fixture")
+    for fixture in ("files/reset-fixture","cache/reset-fixture"):
+        adb("shell","run-as","io.kunj.ringtone","ls",fixture)
     tap("Reset all app data")
     node_with("Erase all private app data?")
     tap("Cancel")
-    adb("shell","run-as","io.kunj.ringtone","test","-f","files/reset-fixture")
+    adb("shell","run-as","io.kunj.ringtone","ls","files/reset-fixture")
     tap("Reset all app data")
     tap("Erase private data")
     time.sleep(5)
     for fixture in ("files/reset-fixture","cache/reset-fixture"):
-        p=subprocess.run(["adb","shell","run-as","io.kunj.ringtone","test","-e",fixture],capture_output=True,timeout=30)
-        assert p.returncode==1, ("Fixture was not cleared",fixture,p.returncode,p.stderr.decode())
+        p=subprocess.run(["adb","shell","run-as","io.kunj.ringtone","ls",fixture],capture_output=True,timeout=30)
+        assert p.returncode!=0 and b"No such file or directory" in p.stderr and fixture.encode() in p.stderr, ("Fixture was not cleared",fixture,p.returncode,p.stderr.decode())
     print(adb("shell","am","start","-W","-n","io.kunj.ringtone/.PortalActivity"),flush=True)
     node_with("Kunj Ringtone",seconds=60)
     node_with("EN",seconds=30)

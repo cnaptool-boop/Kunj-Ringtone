@@ -1,6 +1,9 @@
 package io.kunj.ringtone
 
 import android.Manifest
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -37,11 +40,12 @@ class PortalActivity: ComponentActivity() {
     private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uris=WebChromeClient.FileChooserParams.parseResult(r.resultCode,r.data)?.filter { it.scheme=="content" }?.take(1)?.toTypedArray()
         chosenContent=uris?.map { it.toString() }?.toSet() ?: emptySet()
-        chooser?.onReceiveValue(uris?.takeIf { it.isNotEmpty() })
+        if(web.url?.let(PortalPolicy::local)!=true)chosenContent=emptySet()
+        chooser?.onReceiveValue(uris?.takeIf { chosenContent.isNotEmpty() })
         chooser=null
     }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        micRequest?.let { if(ok)it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else it.deny() }
+        micRequest?.let { if(ok && PortalPolicy.bridge(it.origin.toString(),true,web.url) && it.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)))it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else it.deny() }
         micRequest=null
     }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -94,7 +98,7 @@ class PortalActivity: ComponentActivity() {
             }
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                 if(request.isForMainFrame && request.method=="GET" && local(request.url))return false
-                if(request.isForMainFrame && request.hasGesture())external(request.url)
+                if(request.method=="GET" && PortalPolicy.external(request.url.toString(),request.isForMainFrame,request.hasGesture()))external(request.url)
                 return true
             }
         }
@@ -107,14 +111,36 @@ class PortalActivity: ComponentActivity() {
             }
             override fun onPermissionRequest(request:PermissionRequest) {
                 runOnUiThread{
-                    if(!PortalPolicy.micOrigin(request.origin.toString())||request.resources.any{it!=PermissionRequest.RESOURCE_AUDIO_CAPTURE}) {request.deny();return@runOnUiThread}
+                    if(!PortalPolicy.bridge(request.origin.toString(),true,web.url)||!request.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))) {request.deny();return@runOnUiThread}
                     if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                     else{micRequest?.deny();micRequest=request;micPermission.launch(Manifest.permission.RECORD_AUDIO)}
                 }
             }
             override fun onPermissionRequestCanceled(request:PermissionRequest){if(micRequest==request)micRequest=null}
         }
-        web.addJavascriptInterface(Device(),"KunjDevice")
+        if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+            val device=Device()
+            WebViewCompat.addWebMessageListener(web,"KunjPort",setOf(PortalPolicy.ORIGIN)){ view,msg,origin,main,_ ->
+                if(PortalPolicy.bridge(origin.toString(),main,view.url)){
+                    val raw=runCatching { msg.data }.getOrNull()
+                    if(raw!=null && raw.length in 1..(24*1024*1024+4096)){
+                        scope.launch(Dispatchers.Default){
+                            runCatching {
+                                val a=JSONArray(raw)
+                                when(a.getString(0)){
+                                    "openTools" -> { require(a.length()==1);device.openTools() }
+                                    "exportFile" -> { require(a.length()==4);device.exportFile(a.getString(1),a.getString(2),a.getString(3)) }
+                                    "shareTone" -> { require(a.length()==3);device.shareTone(a.getString(1),a.getString(2)) }
+                                    "writeTone" -> { require(a.length()==6);require(device.writeTone(a.getString(1),a.getString(2),a.getInt(3),a.getInt(4),a.getInt(5))=="pending") }
+                                    "syncReminders" -> { require(a.length()==2);device.syncReminders(a.getString(1)) }
+                                    else -> error("Unsupported action")
+                                }
+                            }.onFailure { withContext(Dispatchers.Main){message("Invalid audio or device request")} }
+                        }
+                    } else message("Unsupported or oversized request")
+                }
+            }
+        } else message("Update Android System WebView to enable phone audio tools")
         web.loadUrl(entry)
         onBackPressedDispatcher.addCallback(this,object:OnBackPressedCallback(true){
             override fun handleOnBackPressed(){
@@ -124,7 +150,7 @@ class PortalActivity: ComponentActivity() {
     }
     override fun onDestroy(){
         chooser?.onReceiveValue(null);chooser=null;micRequest?.deny();micRequest=null
-        scope.cancel();web.removeJavascriptInterface("KunjDevice");web.destroy()
+        scope.cancel();web.destroy()
         super.onDestroy()
     }
     private fun decode(encoded:String):ByteArray {
@@ -149,14 +175,14 @@ class PortalActivity: ComponentActivity() {
             .onFailure{pendingExport=null;message("File picker unavailable")}
     }
     private inner class Device {
-        @JavascriptInterface fun openTools(){runOnUiThread{startActivity(Intent(this@PortalActivity,MainActivity::class.java))}}
-        @JavascriptInterface fun exportFile(encoded:String,name:String,mime:String){
+        fun openTools(){runOnUiThread{startActivity(Intent(this@PortalActivity,MainActivity::class.java))}}
+        fun exportFile(encoded:String,name:String,mime:String){
             val format=type(mime)?:run { runOnUiThread{message("Unsupported export format")};return }
             val bytes=runCatching{decode(encoded).also{if(format.first=="audio/wav")Pcm.validateWav(it)}}.getOrNull()
                 ?:run { runOnUiThread{message("Invalid or oversized export")};return }
             runOnUiThread{saveDocument(bytes,cleanName(name,format.second),format.first)}
         }
-        @JavascriptInterface fun shareTone(encoded:String,name:String){
+        fun shareTone(encoded:String,name:String){
             val bytes=runCatching{decode(encoded).also{Pcm.validateWav(it)}}.getOrNull()?:run { runOnUiThread{message("Invalid or oversized WAV")};return }
             runOnUiThread{scope.launch{
                 runCatching{
@@ -166,7 +192,7 @@ class PortalActivity: ComponentActivity() {
                 }.onFailure{message("Unable to share audio")}
             }}
         }
-        @JavascriptInterface fun writeTone(encoded:String,name:String,mode:Int,hour:Int,minute:Int):String {
+        fun writeTone(encoded:String,name:String,mode:Int,hour:Int,minute:Int):String {
             if(mode !in 0..1||hour !in 0..23||minute !in 0..59)return "error"
             val bytes=runCatching{decode(encoded).also{Pcm.validateWav(it)}}.getOrNull()?:return "error"
             runOnUiThread{
@@ -201,7 +227,7 @@ class PortalActivity: ComponentActivity() {
             }
             return "pending"
         }
-        @JavascriptInterface fun syncReminders(json:String){
+        fun syncReminders(json:String){
             if(json.length>30000)return
             runOnUiThread{
                 val enabled=runCatching{PortalReminders.replace(this@PortalActivity,json)}.getOrElse{message("Reminder could not be saved");return@runOnUiThread}

@@ -31,6 +31,7 @@ jobs:
           node android/prepare-web.cjs index.html
           node qa/audio-check.cjs
           node qa/bridge-check.cjs
+          node qa/message-check.cjs
       - name: Build installable test APK and run unit tests
         run: gradle -p android :app:assembleDebug :app:testDebugUnitTest --stacktrace
       - name: Inspect APK

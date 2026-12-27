@@ -27,7 +27,8 @@ try:
         page.locator('[data-act="stop"]').first.click()
         def hit(action):
             page.locator('[data-act="'+action+'"]').first.click()
-        hit("close")
+        # Stop ends preview. Confirm that Studio has regained focus.
+        page.wait_for_function("!document.querySelector('dialog[open]') && !!document.querySelector('#mixName')")
         page.wait_for_function("db!==null")
         page.locator("#mixName").fill("Disposable recording")
         hit("saveMix")

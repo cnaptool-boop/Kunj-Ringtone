@@ -63,7 +63,7 @@ with zipfile.ZipFile(apk) as z:
  assert z.testzip() is None
  Path('source.html').write_bytes(z.read('assets/web/index.html'))
 with sync_playwright() as pw:
- b=pw.chromium.launch(channel='chrome')
+ b=pw.chromium.launch(channel='chrome',ignore_default_args=['--mute-audio'])
  p=b.new_page(offline=True,viewport={'width':390,'height':844},device_scale_factor=2)
  p.set_default_timeout(7000)
  p.on('pageerror',lambda e:print('PAGE ERROR',e))
@@ -71,6 +71,32 @@ with sync_playwright() as pw:
  data=p.evaluate("""()=>({rows:scriptureReadings.map(r=>[...r.slice(0,4),studyMatch(r)]),books:scriptures.filter(b=>scriptureReadings.some(r=>r[0]===b.id)),chapters:gitaChapters,links:videoChannels})""")
  assert len(data['rows'])==31 and all(r[4] for r in data['rows'])
  print('Books',len(data['books']),flush=True)
+ import csv,subprocess,time,re
+ catalog=p.evaluate('()=>scriptures')
+ def table(name,head,rows):
+    with (dst/name).open('w',encoding='utf-8-sig',newline='') as f:
+        w=csv.writer(f);w.writerow(head);w.writerows(rows)
+ reg=[]
+ for key,ref,txt,meaning,raw in data['rows']:
+    info=next(x for x in catalog if x['id']==key)
+    digest=hashlib.sha256(base64.b64decode(raw)).hexdigest()
+    assert digest in Path('four/checklist.md').read_text()
+    reg.append([key,ref,txt,meaning,info.get('source'),digest,'Synthetic selected excerpt • Kokoro hf_alpha 0.88','Pending','Pending','Pending','Pending','HOLD'])
+ table('Rights.csv','Book|Ref|Text|Draft meaning|App reference only|SHA256|Voice|Edition check|Meaning review|Pronunciation|Rights evidence|Commercial'.split('|'),reg)
+ avail=[(k,r) for k,r,*_ in reg]
+ coverage=[]
+ for x in catalog:
+    k=x['id']
+    if k=='gita':
+        for ch,c in enumerate(data['chapters'],1):
+            for i in range(1,int(c[2])+1):
+                ref=f'{ch}.{i}'
+                coverage.append([x['en'],ref,'Synthetic selection' if (k,ref) in avail else 'Unavailable'])
+    else:
+        coverage.extend([[x['en'],v,'Synthetic selection'] for a,v in avail if a==k])
+        coverage.append([x['en'],'All remaining passages' if any(a==k for a,v in avail) else 'Entire book','Unavailable'])
+ table('Coverage.csv',['Book','Scope','Offline audio'],coverage)
+ print(len(catalog),len(coverage),'catalog and coverage')
  data['art']=[art(i) for i in range(5)]
  html=Path('four/template.html').read_text().replace('DATA_HERE',json.dumps(data,ensure_ascii=False).replace('</script','<\\/script'))
  target=dst/'Kunj-Four.html'
@@ -123,6 +149,44 @@ with sync_playwright() as pw:
         tap(action)
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"),(width,action)
  print('PASS 320 and 430 widths')
+ tap('home')
+ assert p.locator('details').count()==8
+ for i in range(8):
+    p.locator('summary').nth(i).click()
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ for i,r in enumerate(data['rows']):
+    p.evaluate('i=>{idx=i; book=rows[i][0];player()}',i)
+    check_time(.08)
+    assert p.evaluate('i=>p.src.endsWith(rows[i][4])',i)
+ print('PASS 31 offline media starts')
+ p.close()
+ ctx=b.new_context(offline=True,viewport={'width':390,'height':844},record_video_dir='vid',record_video_size={'width':390,'height':844})
+ p=ctx.new_page()
+ p.set_default_timeout(6000)
+ p.goto(target.resolve().as_uri())
+ p.wait_for_timeout(1000)
+ tap('books');p.wait_for_timeout(1200);tap('book:gita');p.wait_for_timeout(1100)
+ p.select_option('#chapter','2');p.wait_for_timeout(1600)
+ p.locator('[data-do=play]').scroll_into_view_if_needed()
+ p.wait_for_timeout(800)
+ tap('play');check_time(1.6);tap('toggle')
+ t=p.evaluate('p.currentTime');p.wait_for_timeout(1100);assert p.evaluate('p.paused && p.currentTime')==t
+ tap('toggle');check_time(t+1)
+ tap('repeat')
+ p.evaluate('()=>{window.wraps=0;let last=p.currentTime;p.addEventListener("timeupdate",()=>{if(last>p.duration-1 && p.currentTime<1)window.wraps++;last=p.currentTime})}')
+ for _ in range(180):
+    if p.evaluate('window.wraps'):break
+    p.wait_for_timeout(100)
+ assert p.evaluate('window.wraps')>0
+ p.wait_for_timeout(1300);tap('repeat');tap('reader')
+ p.select_option('#verse','48');p.wait_for_timeout(1800)
+ assert not p.locator('[data-do=play]').count()
+ p.select_option('#verse','50');p.wait_for_timeout(1000);tap('play');check_time(2);tap('reader');p.wait_for_timeout(600)
+ video=p.video
+ ctx.close()
+ print('PASS captured offline selection, pause stability, actual loop boundary, unavailable and second passage')
+ shutil.copy(video.path(),'screen.webm')
  b.close()
+
 shutil.copy('four/checklist.md',dst/'Checklist.md')
 shutil.copy('docs/audit/physical-device-test-matrix.csv',dst/'Matrix.csv')

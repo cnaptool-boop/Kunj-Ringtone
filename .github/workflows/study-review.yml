@@ -33,3 +33,5 @@ jobs:
           path: |
             study-preview.html
             captures/
+            concepts/
+            study/design.html

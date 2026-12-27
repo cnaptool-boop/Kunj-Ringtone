@@ -49,4 +49,14 @@ with sync_playwright() as pw:
  result=p.evaluate("""async()=>{let ctx=new AudioContext(),peaks=[];for(let r of scriptureReadings){let bytes=Uint8Array.from(atob(studyMatch(r)),c=>c.charCodeAt(0));let a=await ctx.decodeAudioData(bytes.buffer);peaks.push(a.getChannelData(0).reduce((m,x)=>Math.max(m,Math.abs(x)),0))}return peaks}""")
  assert len(result)==31 and min(result)>.01
  print('PASS 31 decoded passages, lowest peak',min(result))
+ p.evaluate('scSpeakStop();go(7)')
+ p.set_viewport_size({'width':360,'height':800})
+ snap('small-satsang')
+ p.goto(Path('study/design.html').resolve().as_uri())
+ p.set_viewport_size({'width':428,'height':960})
+ assert p.locator('article').count()==13
+ Path('concepts').mkdir(exist_ok=True)
+ for i,screen in enumerate(p.locator('article').all()):
+    screen.screenshot(path='concepts/%02d.png'%(i+1))
+ print('PASS 13 static screen renders')
  b.close()

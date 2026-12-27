@@ -31,12 +31,13 @@ jobs:
           target: google_apis_ps16k
           arch: x86_64
           profile: pixel_6
+          ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
           script: |
             adb shell getconf PAGE_SIZE
             test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = "16384"
-            adb shell am wait-for-broadcast-idle
+            python qa/check-boot.py
             adb shell dumpsys webviewupdate
             adb logcat -c
             python qa/page-runtime.py

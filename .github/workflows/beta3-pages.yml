@@ -2,7 +2,7 @@ name: Beta.3 16 KB runtime
 on:
   push:
     branches: ['audit/p0-compat-security-2026-12-26']
-    paths: ['.github/workflows/beta3-pages.yml']
+    paths: ['.github/workflows/beta3-pages.yml', 'qa/check-boot.py', 'qa/page-runtime.py']
 permissions:
   contents: read
   actions: read

@@ -36,7 +36,10 @@ jobs:
           script: |
             adb shell getconf PAGE_SIZE
             test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = "16384"
-            python qa/android-smoke.py
+            adb shell am wait-for-broadcast-idle
+            adb shell dumpsys webviewupdate
+            adb logcat -c
+            python qa/page-runtime.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

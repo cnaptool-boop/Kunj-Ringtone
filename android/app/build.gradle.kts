@@ -12,6 +12,11 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    constraints {
+        implementation("com.google.guava:guava:33.8.0-android") {
+            because("Use the patched Android Guava line for Media3's transitive dependency")
+        }
+    }
     implementation("androidx.webkit:webkit:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

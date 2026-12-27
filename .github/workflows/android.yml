@@ -45,6 +45,10 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs Kunj-Ringtone-v0.6-beta.3.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Kunj-Ringtone-v0.6-beta.3.apk | grep -E "^(package:|sdkVersion:|targetSdkVersion:)"
           gradle -p android :app:dependencies --configuration debugRuntimeClasspath > dependency-report.txt
+          for variant in debug release; do
+            gradle -p android :app:dependencyInsight --dependency com.google.guava:guava --configuration "${variant}RuntimeClasspath" | tee "guava-$variant.txt"
+            grep -F 'com.google.guava:guava:33.8.0-android' "guava-$variant.txt"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Kunj-Ringtone-v0.6-beta.3-APK
@@ -60,6 +64,7 @@ jobs:
           name: Android-QA
           path: |
             dependency-report.txt
+            guava-*.txt
             android/app/build/reports/
             android/app/build/test-results/
             android/app/build/outputs/bundle/release/

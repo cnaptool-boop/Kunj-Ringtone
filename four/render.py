@@ -76,11 +76,18 @@ with sync_playwright() as pw:
  target=dst/'Kunj-Four.html'
  target.write_text(html)
  p.goto(target.resolve().as_uri())
+ def check_time(seconds):
+    for _ in range(80):
+        if p.evaluate("n=>p!==null && !p.paused && p.currentTime>n",seconds):return
+        p.wait_for_timeout(100)
+    raise AssertionError("No media progress")
  def tap(action):p.locator('[data-do="'+action+'"]').first.click()
  def snap(name):
     p.wait_for_timeout(350)
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     p.screenshot(path=str(dst/(name+'.png')),full_page=True)
+ assert p.evaluate("typeof window.KunjDevice==='undefined' && typeof window.KunjPort==='undefined'")
+ assert p.evaluate("links.every(x=>new URL(x[3]).origin==='https://www.youtube.com')")
  snap('Home')
  tap('talks')
  snap('Satsang')
@@ -90,21 +97,21 @@ with sync_playwright() as pw:
  assert p.locator('#verse').input_value()=='47'
  snap('Reader')
  tap('play')
- p.wait_for_function('p && p.currentTime>.15 && !p.paused')
+ check_time(.15)
  snap('Player')
  tap('toggle')
  assert p.evaluate('p.paused')
  tap('repeat')
  assert p.evaluate('p.loop')
  tap('toggle')
- p.wait_for_function('p.currentTime>.6')
+ check_time(.6)
  tap('reader')
  assert p.evaluate('p===null')
  p.select_option('#verse','48')
  assert p.locator('[data-do=play]').count()==0
  p.select_option('#verse','50')
  tap('play')
- p.wait_for_function('p.currentTime>.15')
+ check_time(.15)
  tap('reader')
  for ch in range(1,19):
     p.select_option('#chapter',str(ch))
